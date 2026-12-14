@@ -6,7 +6,7 @@
 [![Swift](https://img.shields.io/badge/Swift-5.9%2B-orange?logo=swift&logoColor=white)](https://swift.org)
 [![Xcode](https://img.shields.io/badge/Xcode-15%2B-blue?logo=xcode&logoColor=white)](https://developer.apple.com/xcode/)
 [![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Version](https://img.shields.io/badge/Version-0.1.2-lightgrey)](https://github.com/smart-byte/bonsplit/releases)
+[![Version](https://img.shields.io/badge/Version-0.3.1-lightgrey)](https://github.com/smart-byte/bonsplit/releases)
 
 </div>
 
@@ -79,7 +79,7 @@ Add to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/smart-byte/bonsplit.git", from: "0.1.0")
+    .package(url: "https://github.com/smart-byte/bonsplit.git", from: "0.3.1")
 ]
 ```
 
