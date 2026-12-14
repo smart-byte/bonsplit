@@ -2,7 +2,11 @@ import Foundation
 
 /// Represents a pane with its computed bounds in normalized coordinates (0-1)
 struct PaneBounds {
-    let paneId: PaneID
+    let pane: PaneState
+    var paneId: PaneID {
+        pane.id
+    }
+
     let bounds: CGRect
 }
 
@@ -32,23 +36,34 @@ indirect enum SplitNode: Identifiable, Equatable {
         }
     }
 
-    /// Get all pane IDs in the tree
-    var allPaneIds: [PaneID] {
+    func findTab(_ tabId: TabID) -> (PaneState, Int)? {
         switch self {
         case let .pane(state):
-            [state.id]
+            state.tabs.firstIndex { $0.id == tabId.id }.map { (state, $0) }
         case let .split(state):
-            state.first.allPaneIds + state.second.allPaneIds
+            state.first.findTab(tabId) ?? state.second.findTab(tabId)
         }
     }
 
-    /// Get all panes in the tree
+    var allPaneIds: [PaneID] {
+        var ids: [PaneID] = []
+        forEachPane { ids.append($0.id) }
+        return ids
+    }
+
     var allPanes: [PaneState] {
+        var panes: [PaneState] = []
+        forEachPane { panes.append($0) }
+        return panes
+    }
+
+    private func forEachPane(_ visit: (PaneState) -> Void) {
         switch self {
         case let .pane(state):
-            [state]
+            visit(state)
         case let .split(state):
-            state.first.allPanes + state.second.allPanes
+            state.first.forEachPane(visit)
+            state.second.forEachPane(visit)
         }
     }
 
@@ -58,11 +73,17 @@ indirect enum SplitNode: Identifiable, Equatable {
 
     /// Compute normalized bounds (0-1) for all panes in the tree
     /// - Parameter availableRect: The rect available for this subtree (starts as unit rect)
-    /// - Returns: Array of pane IDs with their computed bounds
+    /// - Returns: Panes with their computed bounds in display order.
     func computePaneBounds(in availableRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) -> [PaneBounds] {
+        var result: [PaneBounds] = []
+        appendBounds(in: availableRect, to: &result)
+        return result
+    }
+
+    private func appendBounds(in availableRect: CGRect, to result: inout [PaneBounds]) {
         switch self {
         case let .pane(paneState):
-            return [PaneBounds(paneId: paneState.id, bounds: availableRect)]
+            result.append(PaneBounds(pane: paneState, bounds: availableRect))
 
         case let .split(splitState):
             let dividerPos = splitState.dividerPosition
@@ -82,8 +103,8 @@ indirect enum SplitNode: Identifiable, Equatable {
                                     width: availableRect.width, height: availableRect.height * (1 - dividerPos))
             }
 
-            return splitState.first.computePaneBounds(in: firstRect)
-                + splitState.second.computePaneBounds(in: secondRect)
+            splitState.first.appendBounds(in: firstRect, to: &result)
+            splitState.second.appendBounds(in: secondRect, to: &result)
         }
     }
 }

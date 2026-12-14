@@ -203,17 +203,15 @@ public final class BonsplitController {
         icon: String?? = nil,
         isDirty: Bool? = nil
     ) {
-        guard let (pane, tabIndex) = findTabInternal(tabId) else { return }
+        guard let (pane, tabIndex) = internalController.rootNode.findTab(tabId) else { return }
 
-        if let title {
-            pane.tabs[tabIndex].title = title
-        }
-        if let icon {
-            pane.tabs[tabIndex].icon = icon
-        }
-        if let isDirty {
-            pane.tabs[tabIndex].isDirty = isDirty
-        }
+        guard title != nil || icon != nil || isDirty != nil else { return }
+        // A same-value title still refreshes host-provided tab accessories.
+        var item = pane.tabs[tabIndex]
+        if let title { item.title = title }
+        if let icon { item.icon = icon }
+        if let isDirty { item.isDirty = isDirty }
+        pane.tabs[tabIndex] = item
     }
 
     /// Close a tab by ID
@@ -221,7 +219,7 @@ public final class BonsplitController {
     /// - Returns: true if the tab was closed, false if vetoed by delegate
     @discardableResult
     public func closeTab(_ tabId: TabID) -> Bool {
-        guard let (pane, tabIndex) = findTabInternal(tabId) else { return false }
+        guard let (pane, tabIndex) = internalController.rootNode.findTab(tabId) else { return false }
         return closeTab(tabId, with: tabIndex, in: pane)
     }
 
@@ -263,7 +261,7 @@ public final class BonsplitController {
     /// Select a tab by ID
     /// - Parameter tabId: The tab to select
     public func selectTab(_ tabId: TabID) {
-        guard let (pane, tabIndex) = findTabInternal(tabId) else { return }
+        guard let (pane, tabIndex) = internalController.rootNode.findTab(tabId) else { return }
 
         pane.selectTab(tabId.id)
         internalController.focusPane(pane.id)
@@ -410,7 +408,7 @@ public final class BonsplitController {
 
     /// Get tab metadata by ID
     public func tab(_ tabId: TabID) -> Tab? {
-        guard let (pane, tabIndex) = findTabInternal(tabId) else { return nil }
+        guard let (pane, tabIndex) = internalController.rootNode.findTab(tabId) else { return nil }
         return Tab(from: pane.tabs[tabIndex])
     }
 
@@ -440,7 +438,7 @@ public final class BonsplitController {
         let paneBounds = internalController.rootNode.computePaneBounds()
 
         let paneGeometries = paneBounds.map { bounds -> PaneGeometry in
-            let pane = internalController.rootNode.findPane(bounds.paneId)
+            let pane = bounds.pane
             let pixelFrame = PixelRect(
                 x: Double(bounds.bounds.minX * containerFrame.width + containerFrame.origin.x),
                 y: Double(bounds.bounds.minY * containerFrame.height + containerFrame.origin.y),
@@ -450,8 +448,8 @@ public final class BonsplitController {
             return PaneGeometry(
                 paneId: bounds.paneId.id.uuidString,
                 frame: pixelFrame,
-                selectedTabId: pane?.selectedTabId?.uuidString,
-                tabIds: pane?.tabs.map(\.id.uuidString) ?? []
+                selectedTabId: pane.selectedTabId?.uuidString,
+                tabIds: pane.tabs.map(\.id.uuidString)
             )
         }
 
@@ -557,11 +555,11 @@ public final class BonsplitController {
     /// Notify geometry change to delegate (internal use)
     /// - Parameter isDragging: Whether the change is due to active divider dragging
     func notifyGeometryChange(isDragging: Bool = false) {
-        guard !internalController.isExternalUpdateInProgress else { return }
+        guard let delegate, !internalController.isExternalUpdateInProgress else { return }
 
         // If dragging, check if delegate wants notifications during drag
         if isDragging {
-            let shouldNotify = delegate?.splitTabBar(self, shouldNotifyDuringDrag: true) ?? false
+            let shouldNotify = delegate.splitTabBar(self, shouldNotifyDuringDrag: true)
             guard shouldNotify else { return }
         }
 
@@ -573,7 +571,7 @@ public final class BonsplitController {
         internalController.lastGeometryNotificationTime = now
 
         let snapshot = layoutSnapshot()
-        delegate?.splitTabBar(self, didChangeGeometry: snapshot)
+        delegate.splitTabBar(self, didChangeGeometry: snapshot)
     }
 
     // MARK: - Private Helpers
@@ -581,15 +579,6 @@ public final class BonsplitController {
     /// The range a divider can rest in; shared by `setDividerPosition` and `splitPane`.
     private static func clampedDividerPosition(_ position: CGFloat) -> CGFloat {
         min(max(position, 0.1), 0.9)
-    }
-
-    private func findTabInternal(_ tabId: TabID) -> (PaneState, Int)? {
-        for pane in internalController.rootNode.allPanes {
-            if let index = pane.tabs.firstIndex(where: { $0.id == tabId.id }) {
-                return (pane, index)
-            }
-        }
-        return nil
     }
 
     private func notifyTabSelection() {
